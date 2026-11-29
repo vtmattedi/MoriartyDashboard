@@ -70,7 +70,8 @@ lv_obj_t *StatusBar_create(lv_obj_t *parent)
 
     nameLabel = Theme_label(bar, "", &lv_font_montserrat_16, UI_COL_TEXT);
     lv_label_set_long_mode(nameLabel, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(nameLabel, 100);
+    // Up to the clock: 100px of a portrait bar, 260px of a landscape one.
+    lv_obj_set_width(nameLabel, UI_LANDSCAPE ? 260 : 100);
     lv_obj_align(nameLabel, LV_ALIGN_LEFT_MID, 0, 0);
 
     // The clock sits in the right-hand cluster, left of the battery.
@@ -144,11 +145,22 @@ void StatusBar_refresh()
     }
     else
     {
+        // On the charger the glyph becomes a bolt and the text green. The glyph
+        // is swapped rather than a bolt added, so the label stays the same width
+        // and clear of the clock.
         const uint8_t percent = Battery_percent();
+        const ChargeState charge = Battery_chargeState();
+        const char *symbol = charge == ChargeState::Charging ? LV_SYMBOL_CHARGE
+                             : charge == ChargeState::Charged ? LV_SYMBOL_BATTERY_FULL
+                             : charge == ChargeState::Fault   ? LV_SYMBOL_WARNING
+                                                              : batterySymbol(percent);
         char text[24];
-        snprintf(text, sizeof(text), "%u%% %s", (unsigned)percent, batterySymbol(percent));
+        snprintf(text, sizeof(text), "%u%% %s", (unsigned)percent, symbol);
         Theme_setText(batteryLabel, text);
-        lv_obj_set_style_text_color(batteryLabel, Battery_low() ? UI_COL_DANGER : UI_COL_TEXT_DIM,
-                                    LV_PART_MAIN);
+        const lv_color_t colour = charge == ChargeState::Fault ? UI_COL_WARN
+                                  : Battery_externalPower()    ? UI_COL_OK
+                                  : Battery_low()              ? UI_COL_DANGER
+                                                               : UI_COL_TEXT_DIM;
+        lv_obj_set_style_text_color(batteryLabel, colour, LV_PART_MAIN);
     }
 }

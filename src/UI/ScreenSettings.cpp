@@ -223,11 +223,17 @@ namespace
 #pragma endregion
 
     /// A labelled slider row: caption and current value on one line, the slider
-    /// under it, so the value stays readable at arm's length.
+    /// under it, so the value stays readable at arm's length. In landscape each
+    /// one is a half-width column, two to a line, since four stacked do not fit.
     lv_obj_t *sliderRow(lv_obj_t *parent, const char *caption, lv_obj_t **valueOut,
                         int min, int max, lv_event_cb_t onChange, lv_event_cb_t onDone)
     {
-        const lv_coord_t inner = UI_CARD_INNER;
+        const lv_coord_t inner = UI_LANDSCAPE ? (UI_CARD_INNER - 16) / 2 : UI_CARD_INNER;
+        if (UI_LANDSCAPE)
+        {
+            parent = Theme_column(parent, inner, LV_SIZE_CONTENT);
+            lv_obj_set_style_pad_row(parent, 10, LV_PART_MAIN);
+        }
 
         lv_obj_t *header = Theme_row(parent, inner, LV_SIZE_CONTENT);
         Theme_label(header, caption, &lv_font_montserrat_14, UI_COL_TEXT);
@@ -249,23 +255,42 @@ namespace
 
 namespace
 {
-    /// One page of the pager as a column of cards.
+    /// One page of the pager as a column of cards (a row of them in landscape,
+    /// for the pages that hold two).
     lv_obj_t *columnPage(int index)
     {
         lv_obj_t *page = pager.page[index];
-        lv_obj_set_flex_flow(page, LV_FLEX_FLOW_COLUMN);
+        lv_obj_set_flex_flow(page, UI_LANDSCAPE ? LV_FLEX_FLOW_ROW : LV_FLEX_FLOW_COLUMN);
         lv_obj_set_flex_align(page, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
         lv_obj_set_style_pad_all(page, UI_GUTTER, LV_PART_MAIN);
         lv_obj_set_style_pad_row(page, UI_GUTTER, LV_PART_MAIN);
+        lv_obj_set_style_pad_column(page, UI_GUTTER, LV_PART_MAIN);
         return page;
     }
 
-    lv_obj_t *bodyLabel(lv_obj_t *card)
+    /// The two cards of a two-card page: [0] first, [1] second. Stacked in
+    /// portrait, with the first `firstHeight` tall; side by side and full
+    /// height in landscape.
+    lv_coord_t pairWidth()
+    {
+        return UI_LANDSCAPE ? UI_HALF_W : UI_CARD_W;
+    }
+
+    lv_coord_t pairHeight(int which, lv_coord_t firstHeight)
+    {
+        if (UI_LANDSCAPE)
+        {
+            return UI_PAGE_H_PAGER - 2 * UI_GUTTER;
+        }
+        return which == 0 ? firstHeight : UI_PAGE_H_PAGER - 3 * UI_GUTTER - firstHeight;
+    }
+
+    lv_obj_t *bodyLabel(lv_obj_t *card, lv_coord_t width = UI_CARD_INNER)
     {
         lv_obj_t *label = Theme_label(card, "", &lv_font_montserrat_14, UI_COL_TEXT_DIM);
         lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP);
         lv_label_set_recolor(label, true);
-        lv_obj_set_width(label, UI_CARD_INNER);
+        lv_obj_set_width(label, width);
         lv_obj_set_style_text_line_space(label, 3, LV_PART_MAIN);
         return label;
     }
@@ -276,6 +301,13 @@ namespace
         lv_obj_t *card = Theme_card(page, UI_CARD_W, UI_PAGE_H_PAGER - 2 * UI_GUTTER);
         Theme_cardHeader(card, LV_SYMBOL_EYE_OPEN "  Display");
         lv_obj_set_style_pad_row(card, 10, LV_PART_MAIN);
+        if (UI_LANDSCAPE)
+        {
+            // The sliders two to a line; the header, spacer and button row are
+            // full width and so each still takes a line of its own.
+            lv_obj_set_flex_flow(card, LV_FLEX_FLOW_ROW_WRAP);
+            lv_obj_set_style_pad_column(card, 16, LV_PART_MAIN);
+        }
 
         activeSlider = sliderRow(card, "Brightness", &activeValue, 8, 255,
                                  onActiveBacklight, onActiveBacklightDone);
@@ -291,7 +323,7 @@ namespace
         lv_obj_t *spacer = lv_obj_create(card);
         Theme_plainContainer(spacer);
         lv_obj_clear_flag(spacer, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_set_size(spacer, 1, 8);
+        lv_obj_set_size(spacer, UI_CARD_INNER, UI_LANDSCAPE ? 2 : 8);
 
         const lv_coord_t half = (UI_CARD_INNER - 8) / 2;
         lv_obj_t *nowRow = Theme_row(card, UI_CARD_INNER, LV_SIZE_CONTENT);
@@ -320,14 +352,14 @@ namespace
     void buildPowerPage()
     {
         lv_obj_t *page = columnPage(1);
-        lv_obj_t *cell = Theme_card(page, UI_CARD_W, 190);
+        lv_obj_t *cell = Theme_card(page, pairWidth(), pairHeight(0, 190));
         Theme_cardHeader(cell, LV_SYMBOL_BATTERY_3 "  Battery");
         batteryBig = Theme_label(cell, "--", &lv_font_montserrat_48, UI_COL_TEXT);
-        batteryBody = bodyLabel(cell);
+        batteryBody = bodyLabel(cell, pairWidth() - 22);
 
-        lv_obj_t *stages = Theme_card(page, UI_CARD_W, UI_PAGE_H_PAGER - 3 * UI_GUTTER - 190);
+        lv_obj_t *stages = Theme_card(page, pairWidth(), pairHeight(1, 190));
         Theme_cardHeader(stages, LV_SYMBOL_POWER "  Power stages");
-        powerBody = bodyLabel(stages);
+        powerBody = bodyLabel(stages, pairWidth() - 22);
     }
 
     void buildNetworkPage()
@@ -347,16 +379,16 @@ namespace
     void buildUpdatePage()
     {
         lv_obj_t *page = columnPage(3);
-        lv_obj_t *update = Theme_card(page, UI_CARD_W, 210);
+        lv_obj_t *update = Theme_card(page, pairWidth(), pairHeight(0, 210));
         lv_obj_set_style_pad_row(update, 8, LV_PART_MAIN);
         Theme_cardHeader(update, LV_SYMBOL_UPLOAD "  Firmware update");
-        otaBody = bodyLabel(update);
-        otaButton = Theme_button(update, LV_SYMBOL_UPLOAD "  Update from PC", UI_CARD_INNER, 48);
+        otaBody = bodyLabel(update, pairWidth() - 22);
+        otaButton = Theme_button(update, LV_SYMBOL_UPLOAD "  Update from PC", pairWidth() - 22, 48);
         lv_obj_add_event_cb(otaButton, onOta, LV_EVENT_CLICKED, nullptr);
 
-        lv_obj_t *build = Theme_card(page, UI_CARD_W, UI_PAGE_H_PAGER - 3 * UI_GUTTER - 210);
+        lv_obj_t *build = Theme_card(page, pairWidth(), pairHeight(1, 210));
         Theme_cardHeader(build, LV_SYMBOL_FILE "  This build");
-        firmwareBody = bodyLabel(build);
+        firmwareBody = bodyLabel(build, pairWidth() - 22);
     }
 
     void buildSystemPage()
@@ -404,22 +436,29 @@ void ScreenSettings_refresh()
     case SETTINGS_PAGE_POWER:
     {
         char big[16];
-        char body[200];
+        char body[260];
+        const ChargeState charge = Battery_chargeState();
+        const char *chargeText = charge == ChargeState::Charging ? "#37c978 charging#"
+                                 : charge == ChargeState::Charged ? "#37c978 charged#"
+                                 : charge == ChargeState::Fault   ? "#ffc64b fault (temperature or timer)#"
+                                                                  : "on battery";
         if (Battery_present())
         {
             snprintf(big, sizeof(big), "%u%%", (unsigned)Battery_percent());
             snprintf(body, sizeof(body),
                      "#8a97a8 voltage#  %u.%02u V\n"
+                     "#8a97a8 charger#  %s\n"
                      "#8a97a8 state#  %s\n"
-                     "The percentage is an estimate from the resting voltage; it sags under load and cannot "
-                     "tell charging from full.",
+                     "The percentage is an estimate from the voltage; it sags under load and reads high "
+                     "while charging.",
                      (unsigned)(Battery_millivolts() / 1000), (unsigned)((Battery_millivolts() % 1000) / 10),
-                     Battery_low() ? "#f2566a low#" : "ok");
+                     chargeText, Battery_low() ? "#f2566a low#" : "ok");
         }
         else
         {
             snprintf(big, sizeof(big), "--");
-            snprintf(body, sizeof(body), "No cell detected: the panel is on USB with nothing fitted.");
+            snprintf(body, sizeof(body), "No cell detected: the panel is on USB with nothing fitted.\n"
+                                         "#8a97a8 charger#  %s", chargeText);
         }
         lv_obj_set_style_text_color(batteryBig, Battery_present() && Battery_low() ? UI_COL_DANGER : UI_COL_TEXT,
                                     LV_PART_MAIN);

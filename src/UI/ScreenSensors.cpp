@@ -22,7 +22,8 @@
 
 namespace
 {
-    const int RowsPerPage = 6;
+    // Six 44px rows under the pager row in portrait; five fit landscape's 292px.
+    constexpr int RowsPerPage = UI_LANDSCAPE ? 5 : 6;
 
     struct ResourceRow
     {

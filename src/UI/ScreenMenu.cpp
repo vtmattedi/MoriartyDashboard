@@ -34,9 +34,11 @@
 namespace
 {
     constexpr int TilesPerPage = 6;
-    constexpr int Columns = 2;
-    constexpr lv_coord_t TileW = (UI_CONTENT_W - 3 * UI_GUTTER) / Columns;
-    constexpr lv_coord_t TileH = (UI_CONTENT_H - UI_PAGER_H - 4 * UI_GUTTER) / 3;
+    // Three across and two down in landscape, two across and three down in portrait.
+    constexpr int Columns = UI_LANDSCAPE ? 3 : 2;
+    constexpr int Rows = TilesPerPage / Columns;
+    constexpr lv_coord_t TileW = (UI_CONTENT_W - (Columns + 1) * UI_GUTTER) / Columns;
+    constexpr lv_coord_t TileH = (UI_CONTENT_H - UI_PAGER_H - (Rows + 1) * UI_GUTTER) / Rows;
 
     /// Fills the tile's two status lines and says whether it is lit and whether
     /// it does anything right now.
@@ -45,6 +47,8 @@ namespace
     /// Small text for the tile's top-right corner (a reading that belongs to
     /// what the tile is); empty when there is none.
     using CornerFn = void (*)(char *text, size_t size);
+    /// The colour a lit tile takes, for one whose colour is the thing it controls.
+    using TintFn = lv_color_t (*)();
 
     struct TileSpec
     {
@@ -55,6 +59,8 @@ namespace
         ActionFn tap;
         ActionFn hold; // may be null
         CornerFn corner; // may be null
+        TintFn tint;     // may be null: the tile is `colour` when lit
+        int8_t slotPlus1; // the role this tile is bound to (TargetSlot + 1), 0 for none
     };
 
     struct TileView
@@ -66,6 +72,9 @@ namespace
         lv_obj_t *corner;
         int8_t lastActive; // -1: never styled
         int8_t lastUsable;
+        int8_t lastDisabled;
+        uint32_t lastColour;
+        bool disabled; // bound but with nothing to act on: taps do nothing
     };
 
     Pager pager;
@@ -162,11 +171,23 @@ namespace
         }
     }
 
+    lv_color_t bedTint()
+    {
+        return lv_color_hex(Rgb_colour());
+    }
+
     void rgbStatus(char *text, size_t size, bool &active, bool &usable)
     {
         if (!Targets_configured(TARGET_SLOT_RGB))
         {
             snprintf(text, size, "Not bound\ntap to choose");
+            usable = false;
+            return;
+        }
+        const DeviceEntry *bed = Registry_findDevice(Targets_device(TARGET_SLOT_RGB));
+        if (bed && !bed->online)
+        {
+            snprintf(text, size, "Offline");
             usable = false;
             return;
         }
@@ -274,14 +295,67 @@ namespace
             return;
         }
         active = !Battery_low();
+        // Second line: what the charger is doing when it is doing anything,
+        // otherwise the voltage.
+        const ChargeState charge = Battery_chargeState();
+        if (charge != ChargeState::Discharging)
+        {
+            snprintf(text, size, "%u%%\n%s", (unsigned)Battery_percent(),
+                     charge == ChargeState::Charging ? LV_SYMBOL_CHARGE " Charging"
+                     : charge == ChargeState::Charged ? "Charged"
+                                                      : LV_SYMBOL_WARNING " Charger fault");
+            return;
+        }
         snprintf(text, size, "%u%%\n%u.%02uV", (unsigned)Battery_percent(),
                  (unsigned)(Battery_millivolts() / 1000), (unsigned)((Battery_millivolts() % 1000) / 10));
     }
 
-    void updateStatus(char *text, size_t size, bool &active, bool &)
+    void updateStatus(char *text, size_t size, bool &active, bool &usable)
     {
         active = Ota_active();
-        snprintf(text, size, "%s", active ? "Update mode open" : "From the PC");
+        switch (Ota_state())
+        {
+        case OtaState::Listening:
+            snprintf(text, size, "Waiting for PC\ntap to cancel");
+            break;
+        case OtaState::Linked:
+            snprintf(text, size, "PC linked\ntap to cancel");
+            break;
+        case OtaState::Receiving:
+            snprintf(text, size, "Receiving\n%u%%", (unsigned)Ota_percent());
+            usable = false; // stopping halfway is not offered
+            break;
+        case OtaState::Verifying:
+            snprintf(text, size, "Verifying...");
+            usable = false;
+            break;
+        case OtaState::Done:
+            snprintf(text, size, "Restarting...");
+            usable = false;
+            break;
+        case OtaState::Failed:
+            snprintf(text, size, "%s", Ota_message().c_str());
+            break;
+        default:
+        {
+            const char *reason = Ota_lastReason();
+            snprintf(text, size, "Tap to update\n%s", reason ? reason : "hold: details");
+            break;
+        }
+        }
+    }
+
+    /// Tap opens update mode straight away; tapping again while it waits closes it.
+    void updateTap()
+    {
+        if (Ota_active())
+        {
+            Ota_stop();
+        }
+        else
+        {
+            Ota_start(nullptr); // a refusal (battery too low) is the status line's to show
+        }
     }
 
     void controlsStatus(char *text, size_t size, bool &, bool &)
@@ -306,10 +380,10 @@ namespace
 
     const TileSpec Tiles[] = {
         // Page 1: the things you reach for, and how the panel is doing.
-        {LV_SYMBOL_CHARGE, "Light", UI_COL_WARN, lightStatus, lightTap, openControls},
-        {LV_SYMBOL_REFRESH, "AC", UI_COL_COOL, acStatus, acTap, openControls},
-        {LV_SYMBOL_TINT, "Bed", UI_COL_ACCENT, rgbStatus, rgbTap, openControls, bedCorner},
-        {LV_SYMBOL_KEYBOARD, "PC", UI_COL_COOL, pcStatus, pcTap, pcHold},
+        {LV_SYMBOL_CHARGE, "Light", UI_COL_WARN, lightStatus, lightTap, openControls, nullptr, nullptr, TARGET_SLOT_LIGHT + 1},
+        {LV_SYMBOL_REFRESH, "AC", UI_COL_COOL, acStatus, acTap, openControls, nullptr, nullptr, TARGET_SLOT_AC + 1},
+        {LV_SYMBOL_TINT, "Bed", UI_COL_ACCENT, rgbStatus, rgbTap, openControls, bedCorner, bedTint, TARGET_SLOT_RGB + 1},
+        {LV_SYMBOL_KEYBOARD, "PC", UI_COL_COOL, pcStatus, pcTap, pcHold, nullptr, nullptr, TARGET_SLOT_PC + 1},
         {LV_SYMBOL_BATTERY_3, "Battery", UI_COL_OK, batteryStatus, openBattery, nullptr},
         {LV_SYMBOL_DIRECTORY, "Settings", UI_COL_ACCENT, settingsStatus, openSettings, nullptr},
         // Page 2: power stages, and where everything else is.
@@ -317,7 +391,7 @@ namespace
         {LV_SYMBOL_POWER, "Sleep", UI_COL_DANGER, sleepStatus, sleepNow, nullptr},
         {LV_SYMBOL_SETTINGS, "Controls", UI_COL_ACCENT, controlsStatus, openControls, nullptr},
         {LV_SYMBOL_WIFI, "Devices", UI_COL_ACCENT, devicesStatus, openDevices, nullptr},
-        {LV_SYMBOL_UPLOAD, "Update", UI_COL_ACCENT, updateStatus, openUpdate, nullptr},
+        {LV_SYMBOL_UPLOAD, "Update", UI_COL_ACCENT, updateStatus, updateTap, openUpdate},
     };
     constexpr int TileCount = sizeof(Tiles) / sizeof(Tiles[0]);
     constexpr int PageCount = (TileCount + TilesPerPage - 1) / TilesPerPage;
@@ -331,7 +405,12 @@ namespace
         {
             return;
         }
-        const TileSpec &tile = Tiles[(int)(intptr_t)lv_event_get_user_data(event)];
+        const int index = (int)(intptr_t)lv_event_get_user_data(event);
+        if (views[index].disabled)
+        {
+            return;
+        }
+        const TileSpec &tile = Tiles[index];
         tile.tap();
         // Show the answer now instead of at the next refresh; optimistic writes
         // have already changed what the status functions read.
@@ -340,8 +419,9 @@ namespace
 
     void onTileHeld(lv_event_t *event)
     {
-        const TileSpec &tile = Tiles[(int)(intptr_t)lv_event_get_user_data(event)];
-        if (tile.hold)
+        const int index = (int)(intptr_t)lv_event_get_user_data(event);
+        const TileSpec &tile = Tiles[index];
+        if (tile.hold && !views[index].disabled)
         {
             tile.hold();
             ScreenMenu_refresh();
@@ -389,6 +469,9 @@ namespace
 
         view.lastActive = -1;
         view.lastUsable = -1;
+        view.lastDisabled = -1;
+        view.lastColour = 0;
+        view.disabled = false;
     }
 
     void refreshTile(int index)
@@ -408,22 +491,38 @@ namespace
             Theme_setText(view.corner, corner);
         }
 
-        if (view.lastActive == (int8_t)active && view.lastUsable == (int8_t)usable)
+        // An unbound tile still answers a tap (it opens the device list to bind one).
+        // A bound one with no data, or whose device is off, does nothing.
+        const bool unbound = spec.slotPlus1 && !Targets_configured((TargetSlot)(spec.slotPlus1 - 1));
+        view.disabled = !usable && !unbound;
+        const lv_color_t colour = spec.tint ? spec.tint() : spec.colour;
+        const uint32_t colourKey = lv_color_to32(colour);
+
+        // `disabled` is compared too: binding a device to a tile that still has
+        // no data changes it while `active` and `usable` stay the same.
+        if (view.lastActive == (int8_t)active && view.lastUsable == (int8_t)usable &&
+            view.lastDisabled == (int8_t)view.disabled && view.lastColour == colourKey)
         {
             return;
         }
         view.lastActive = (int8_t)active;
         view.lastUsable = (int8_t)usable;
+        view.lastDisabled = (int8_t)view.disabled;
+        view.lastColour = colourKey;
 
         // A lit tile is its own colour, washed into the surface so the text on
-        // it keeps its contrast; a tile that cannot act is dimmed.
-        lv_obj_set_style_bg_color(view.root, active ? lv_color_mix(spec.colour, UI_COL_SURFACE, 48) : UI_COL_SURFACE,
+        // it keeps its contrast; a tile that cannot act is greyed out.
+        lv_obj_set_style_bg_color(view.root, active ? lv_color_mix(colour, UI_COL_SURFACE, 48) : UI_COL_SURFACE,
                                   LV_PART_MAIN);
-        lv_obj_set_style_border_color(view.root, active ? spec.colour : UI_COL_BORDER, LV_PART_MAIN);
-        lv_obj_set_style_text_color(view.icon, active ? spec.colour : (usable ? UI_COL_TEXT_DIM : UI_COL_TEXT_FAINT),
+        lv_obj_set_style_bg_color(view.root, view.disabled ? UI_COL_SURFACE : UI_COL_SURFACE_ALT,
+                                  LV_PART_MAIN | LV_STATE_PRESSED);
+        lv_obj_set_style_border_color(view.root, active ? colour : UI_COL_BORDER, LV_PART_MAIN);
+        lv_obj_set_style_text_color(view.icon, active ? colour : (usable ? UI_COL_TEXT_DIM : UI_COL_TEXT_FAINT),
                                     LV_PART_MAIN);
-        lv_obj_set_style_text_color(view.title, usable ? UI_COL_TEXT : UI_COL_TEXT_DIM, LV_PART_MAIN);
-        lv_obj_set_style_text_color(view.corner, active ? spec.colour : UI_COL_TEXT_DIM, LV_PART_MAIN);
+        lv_obj_set_style_text_color(view.title, view.disabled ? UI_COL_TEXT_FAINT : (usable ? UI_COL_TEXT : UI_COL_TEXT_DIM),
+                                    LV_PART_MAIN);
+        lv_obj_set_style_text_color(view.status, view.disabled ? UI_COL_TEXT_FAINT : UI_COL_TEXT_DIM, LV_PART_MAIN);
+        lv_obj_set_style_text_color(view.corner, active ? colour : UI_COL_TEXT_DIM, LV_PART_MAIN);
     }
 }
 

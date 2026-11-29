@@ -135,7 +135,8 @@ static NightMareResults localHandleNightMareCommand(const NightMareMessage &mess
         res.result = true;
         res.response = std::string("{\"present\":") + (Battery_present() ? "true" : "false") +
                        ",\"millivolts\":" + std::to_string(Battery_millivolts()) +
-                       ",\"percent\":" + std::to_string(Battery_percent()) + "}";
+                       ",\"percent\":" + std::to_string(Battery_percent()) +
+                       ",\"charge\":\"" + Battery_chargeText(Battery_chargeState()) + "\"}";
         return res;
     }
 

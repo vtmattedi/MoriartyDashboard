@@ -21,7 +21,10 @@
 
 namespace
 {
-    const int RowsPerPage = 7;
+    // Landscape has the width for two columns of four; portrait stacks seven.
+    constexpr int Columns = UI_LANDSCAPE ? 2 : 1;
+    constexpr int RowsPerPage = UI_LANDSCAPE ? 8 : 7;
+    constexpr lv_coord_t RowW = (UI_CARD_W - (Columns - 1) * UI_GUTTER) / Columns;
 
     struct DeviceRow
     {
@@ -111,7 +114,7 @@ namespace
         // After the pager row and the empty label, in slot order.
         lv_obj_move_to_index(row.root, slot + 2);
         lv_obj_remove_style_all(row.root);
-        lv_obj_set_size(row.root, UI_CARD_W, 52);
+        lv_obj_set_size(row.root, RowW, 52);
         lv_obj_set_style_bg_color(row.root, UI_COL_SURFACE, LV_PART_MAIN);
         lv_obj_set_style_bg_opa(row.root, LV_OPA_COVER, LV_PART_MAIN);
         lv_obj_set_style_bg_color(row.root, UI_COL_SURFACE_ALT, LV_PART_MAIN | LV_STATE_PRESSED);
@@ -133,7 +136,7 @@ namespace
 
         row.name = Theme_label(row.root, "", &lv_font_montserrat_16, UI_COL_TEXT);
         lv_label_set_long_mode(row.name, LV_LABEL_LONG_DOT);
-        lv_obj_set_width(row.name, UI_CARD_W - 20 - 20 - 70);
+        lv_obj_set_width(row.name, RowW - 20 - 20 - 70);
         lv_obj_align(row.name, LV_ALIGN_TOP_LEFT, 20, 7);
 
         row.detail = Theme_label(row.root, "", &lv_font_montserrat_14, UI_COL_TEXT_FAINT);
@@ -152,10 +155,13 @@ lv_obj_t *ScreenDevices_create(lv_obj_t *parent)
     page = lv_obj_create(parent);
     Theme_plainContainer(page);
     lv_obj_set_size(page, LV_PCT(100), LV_PCT(100));
-    lv_obj_set_flex_flow(page, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(page, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    // Wrapping rows: the pager row and the empty label are full width, so each
+    // takes a line of its own, and the device rows fill `Columns` to a line.
+    lv_obj_set_flex_flow(page, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_flex_align(page, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
     lv_obj_set_style_pad_all(page, UI_GUTTER, LV_PART_MAIN);
     lv_obj_set_style_pad_row(page, 4, LV_PART_MAIN);
+    lv_obj_set_style_pad_column(page, UI_GUTTER, LV_PART_MAIN);
 
     // The pager row exists for the life of the UI; only the rows are released
     // and rebuilt as the screen is used.
@@ -167,6 +173,8 @@ lv_obj_t *ScreenDevices_create(lv_obj_t *parent)
     lv_obj_add_event_cb(nextButton, onNextClicked, LV_EVENT_CLICKED, nullptr);
 
     emptyLabel = Theme_label(page, "Listening for devices...", &lv_font_montserrat_14, UI_COL_TEXT_DIM);
+    lv_obj_set_width(emptyLabel, UI_CARD_W);
+    lv_obj_set_style_text_align(emptyLabel, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
 
     static const SwipeHandlers swipe = {nextPage, previousPage};
     Pager_onSwipe(page, &swipe);

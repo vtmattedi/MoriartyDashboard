@@ -81,6 +81,14 @@
 #define BAT_PIN 35
 #define BAT_DIVIDER_MILLI 2000
 
+// Charger status, added with the MCP73871 charger board: its STAT1 pin
+// (labelled C, charging) on GPIO 22 and STAT2 (labelled D, done) on GPIO 21,
+// both on the P3 header with the divider. They are open-drain and pull low when
+// asserted, so they are read with the ESP32's internal pull-ups. The board's
+// own LEDs hang off the same pins and do not get in the way of reading them.
+#define CHG_STAT1_PIN 22
+#define CHG_STAT2_PIN 21
+
 // Audio out
 #define AUDIO_PIN 26
 
@@ -125,13 +133,14 @@
 #endif
 
 // Height in pixels of the LVGL render buffer, at 2 bytes per pixel across the
-// full screen width: 12 lines of the 320px-wide portrait screen is ~7.7KB.
+// full screen width: 12 lines of the 320px-wide portrait screen is ~7.7KB, and
+// the same bytes are 8 lines of the 480px-wide landscape one.
 //
 // Keep this small. The board has no PSRAM, so this competes directly with the
 // WiFi stack and with mbedTLS, whose handshake needs tens of KB contiguous. A
 // larger buffer only means fewer flush calls -- worth very little on a mostly
 // static UI, and it will starve the MQTT connection long before it is missed.
-#define LVGL_BUFFER_LINES 12
+#define LVGL_BUFFER_LINES (3840 / SCREEN_WIDTH)
 
 /// @brief Bring up the panel pins, backlight, light sensor and touch controller,
 /// and hold the RGB LED off.
@@ -155,6 +164,10 @@ uint16_t read_light_sensor();
 /// @brief Battery voltage in millivolts, already scaled back up through the
 /// divider. Averaged over a burst of samples; around 0 with no cell fitted.
 uint16_t read_battery_mv();
+
+/// @brief The MCP73871's two status outputs, each true when the charger is
+/// pulling it low (asserted). Two GPIO reads; cheap enough to poll.
+void read_charger_status(bool &stat1, bool &stat2);
 
 /// @brief Put the ST7796 into its sleep-in state, or bring it back. The panel
 /// keeps its frame memory while asleep. Waking blocks for the 120ms the

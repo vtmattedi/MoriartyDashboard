@@ -14,8 +14,32 @@
 //
 // The percentage is a lookup on resting voltage for a single lithium cell. It is
 // an estimate and behaves like one: it sags while the backlight is at full and
-// recovers when the panel rests, and it cannot tell a charging cell from a full
-// one, since nothing on this board reports that a charger is attached.
+// recovers when the panel rests, and it reads high while the cell is charging.
+//
+// Whether it is charging comes from the MCP73871 charger board, whose two
+// status outputs are on GPIO 22 (STAT1, "C") and GPIO 21 (STAT2, "D"):
+//
+//   STAT1   STAT2   meaning
+//   low     high    charging (preconditioning, constant current or voltage)
+//   high    low     charge complete
+//   low     low     fault (cell temperature or the safety timer)
+//   high    high    not charging: no input power, or no cell
+//
+// That is published as a third resource, `battery_charge`, one of
+// "charging", "charged", "fault" or "discharging".
+//
+// One case the two pins cannot tell apart: on battery alone, the chip also
+// pulls STAT1 low as a low-battery warning (below about 3.1V). Telling that from
+// charging needs the PG pin, which is not wired, so a nearly flat cell on no
+// power reads as "charging" for the last few minutes before it cuts out.
+
+enum class ChargeState : uint8_t
+{
+    Discharging, // no input power, or no cell: running on the battery, if there is one
+    Charging,
+    Charged,
+    Fault
+};
 
 /// @brief Take the first reading, declare the resources and schedule the
 /// periodic sample. Call after board_init() and before startNightMareESP().
@@ -37,8 +61,17 @@ uint16_t Battery_millivolts();
 /// @brief Estimated charge, 0-100. Meaningless while Battery_present() is false.
 uint8_t Battery_percent();
 
-/// @brief True at or below the level worth warning about.
+/// @brief True at or below the level worth warning about, and not charging.
 bool Battery_low();
+
+/// @brief What the charger says it is doing, debounced.
+ChargeState Battery_chargeState();
+
+/// @brief True while the charger has input power: charging, charged or faulted.
+bool Battery_externalPower();
+
+/// @brief The charge state as the `battery_charge` resource spells it.
+const char *Battery_chargeText(ChargeState state);
 
 /// @brief Changes whenever the percentage or presence does.
 uint32_t Battery_revision();

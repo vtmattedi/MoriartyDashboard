@@ -313,7 +313,9 @@ namespace
         lv_obj_clear_flag(sleepModal, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_add_flag(sleepModal, LV_OBJ_FLAG_HIDDEN);
 
-        const lv_coord_t panelInner = UI_CARD_INNER - 8;
+        // Capped in landscape so the dialog does not span the whole 480px.
+        const lv_coord_t panelInner = UI_LANDSCAPE ? 340 : UI_CARD_INNER - 8;
+        const int perRow = UI_LANDSCAPE ? 3 : 2;
         lv_obj_t *panel = Theme_card(sleepModal, panelInner + 22, LV_SIZE_CONTENT);
         lv_obj_center(panel);
         lv_obj_set_style_pad_row(panel, 6, LV_PART_MAIN);
@@ -329,8 +331,8 @@ namespace
 
         sleepCurrent = Theme_label(panel, "", &lv_font_montserrat_14, UI_COL_TEXT_FAINT);
 
-        // Two to a row, wrapping: five choices, so the last one sits centred
-        // on a row of its own.
+        // Two to a row in portrait, three in landscape, wrapping: with five
+        // choices the last row is short and sits centred.
         lv_obj_t *grid = lv_obj_create(panel);
         Theme_plainContainer(grid);
         lv_obj_clear_flag(grid, LV_OBJ_FLAG_CLICKABLE);
@@ -342,7 +344,7 @@ namespace
 
         for (int i = 0; i < SleepChoiceCount; ++i)
         {
-            lv_obj_t *button = Theme_button(grid, SleepLabels[i], (panelInner - 6) / 2, 40);
+            lv_obj_t *button = Theme_button(grid, SleepLabels[i], (panelInner - 6 * (perRow - 1)) / perRow, 40);
             lv_obj_add_event_cb(button, onSleepChoice, LV_EVENT_CLICKED, (void *)(intptr_t)i);
         }
 
@@ -1037,7 +1039,9 @@ namespace
         lv_obj_add_flag(colorModal, LV_OBJ_FLAG_HIDDEN);
 
         // Title, wheel, button, stacked: the wheel takes the full width of the
-        // screen and there is height to spare above and below it.
+        // screen in portrait. Landscape's 320px of height is the limit there, so
+        // the wheel shrinks to leave room for the title and the button.
+        const lv_coord_t wheel = UI_LANDSCAPE ? 196 : 250;
         lv_obj_t *panel = Theme_card(colorModal, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
         lv_obj_center(panel);
         lv_obj_set_flex_align(panel, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -1047,10 +1051,10 @@ namespace
         Theme_label(panel, "Pick a colour", &lv_font_montserrat_16, UI_COL_TEXT);
 
         colorWheel = lv_colorwheel_create(panel, true);
-        lv_obj_set_size(colorWheel, 250, 250);
+        lv_obj_set_size(colorWheel, wheel, wheel);
         lv_obj_add_event_cb(colorWheel, onColorModalEvent, LV_EVENT_VALUE_CHANGED, nullptr);
 
-        lv_obj_t *close = Theme_button(panel, "Done", 250, 44);
+        lv_obj_t *close = Theme_button(panel, "Done", wheel, 44);
         lv_obj_add_event_cb(close, onColorModalEvent, LV_EVENT_CLICKED, nullptr);
     }
 

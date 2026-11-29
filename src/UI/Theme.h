@@ -20,17 +20,18 @@
 #define UI_COL_DANGER lv_color_hex(0xF2566A)
 #define UI_COL_COOL lv_color_hex(0x4FB0F5)
 
-// Portrait layout: 320x480, held in the hand. Top bar along the top, pages below.
+// Landscape layout: 480x320 (TFT_ORIENTATION_LANDSCAPE in platformio.ini). Top
+// bar along the top, pages below: 480x292 of content.
 //
-// Width is the scarce dimension now (304px of card) and height the plentiful
-// one (396px of content), which turns the old two-column pages into one column
-// of stacked cards, and lets the nav bar be deep enough to put each tab's icon
-// above its name -- four of them side by side do not fit across 320px.
+// Height is the scarce dimension, so screens whose cards would stack past
+// 292px put them side by side instead (UI_LANDSCAPE below). Portrait still
+// builds and lays out as it did, for an enclosure held the other way.
 //
 // Anything taller than the page scrolls. Nothing is sized as a percentage of a
 // height that depends on its own children; see the notes where bodies are built.
 // There is no nav bar any more: the top bar has a back button, and the menu is the
 // way to everything else.
+#define UI_LANDSCAPE (SCREEN_WIDTH > SCREEN_HEIGHT)
 #define UI_NAVBAR_H 0
 #define UI_STATUSBAR_H 28
 #define UI_GUTTER 8
@@ -42,6 +43,9 @@
 #define UI_CARD_W (UI_CONTENT_W - (2 * UI_GUTTER))
 /// Width left inside a card once its padding and border are taken off.
 #define UI_CARD_INNER (UI_CARD_W - 22)
+/// Half a card row, for two cards side by side in landscape.
+#define UI_HALF_W ((UI_CARD_W - UI_GUTTER) / 2)
+#define UI_HALF_INNER (UI_HALF_W - 22)
 /// Height of a page inside a Pager (the dots row is taken off).
 #define UI_PAGER_DOTS_H 26
 #define UI_PAGE_H_PAGER (UI_CONTENT_H - UI_PAGER_DOTS_H)

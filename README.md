@@ -12,7 +12,7 @@ out (`NM_ENABLE_MQTT=0`). The gateway must share the station's Wi-Fi channel.
 Hardware: **Sunton ESP32-3248S035C** — ESP32-WROOM-32, 4MB flash, no PSRAM,
 ST7796 320×480 SPI panel, GT911 capacitive touch, PWM backlight. The board's RGB LED is held off and the
 firmware has no way to turn it on, to spare the battery.
-Held **portrait**: the UI is 320×480. Added with the enclosure: a single
+Held **landscape**: the UI is 480×320. Added with the enclosure: a single
 lithium cell, read through a 1M / 1M divider on GPIO 35.
 
 ## Power
@@ -25,6 +25,13 @@ down through three stages as it is left alone, and one touch undoes all of it.
 | **Active**  | any touch                                 | Everything. Backlight at `bl_active`.                          | is a touch |
 | **Resting** | `rest_after` seconds without a touch       | The resting clock at `bl_rest`. Network still up, so the clock's corners stay live. | wakes instantly, and is spent on waking |
 | **Asleep**  | `sleep_after` seconds on the resting clock | Nothing but the touch controller. Backlight off, radio stopped and deinitialised, display controller in sleep-in, processor in light sleep. | wakes in under a second; the network rejoins over the next few |
+
+**On the charger** (the MCP73871 reports charging, charged or a fault), resting
+shows a charge ring instead of the big clock: the battery level as an arc, with
+a bolt, the percentage and the state inside it. The time moves to the line under
+it with the date, and the corners stay. The panel never goes from resting to
+asleep by itself while the charger has power; Sleep now still works. After the
+plug comes out, the sleep timeout counts from that moment.
 
 The two timeouts add: with the defaults the panel rests after one minute and
 sleeps five minutes after that. Either can be `0` for never — but sleep is only
@@ -85,24 +92,48 @@ Things worth knowing before trusting the number:
   ADC's own error are both a few percent; compare `BATTERY` on the console with
   a multimeter on the cell and scale the number to match.
 - **The percentage is an estimate from voltage alone.** It sags while the
-  backlight is at full and recovers at rest, and it cannot tell a cell on charge
-  from a full one — nothing on the board reports that a charger is attached.
+  backlight is at full, recovers at rest, and reads high while charging.
+
+### Charger
+
+The cell is charged by an MCP73871 board. Its two status outputs, STAT1
+(labelled **C**) on GPIO 22 and STAT2 (labelled **D**) on GPIO 21, are read
+every second with the ESP32's internal pull-ups, since they are open-drain and
+pull low when asserted. A new state counts only after two reads in a row agree.
+
+| C (STAT1) | D (STAT2) | Shown as | `battery_charge` |
+| --------- | --------- | -------- | ---------------- |
+| low       | high      | bolt, green, "Charging" | `charging` |
+| high      | low       | full battery, green, "Charged" | `charged` |
+| low       | low       | warning, amber, "Charger fault" (temperature or safety timer) | `fault` |
+| high      | high      | the usual battery level | `discharging` |
+
+`battery_charge` is a third resource beside `battery` and `battery_voltage`, and
+`BATTERY` on the console has a `charge` field. While the charger has input power,
+the battery is never shown as low, and a firmware update is not refused for a
+low cell.
+
+The chip's PG (power good) pin is not wired, which leaves one case unreadable.
+On battery alone, below about 3.1V, the MCP73871 also pulls STAT1 low as a
+low-battery warning. So a nearly flat cell with no power in reads as "charging"
+for its last few minutes. Wiring PG to a spare input would settle it.
 
 ## Screens
 
 A top bar on every screen: a back arrow (not on the menu), the page's title, then
-clock, battery, Wi-Fi and link state. There is no bottom bar; 320x452 is left for
+clock, battery, Wi-Fi and link state. There is no bottom bar; 480x292 is left for
 the page.
 
-**Nothing scrolls if it can help it.** A scroll redraws the whole 320x480 screen
+**Nothing scrolls if it can help it.** A scroll redraws the whole 480x320 screen
 every frame, and sending that over SPI takes about 60 ms at 40 MHz, so scrolling
 can never be smooth on this panel. The menu and settings are *pages*: swipe
 left or right, with dots at the bottom showing where you are. A page flip draws
 once. (LVGL's render buffer is also double, so drawing overlaps the transfer.)
 Devices and a device's resources are paged lists (Prev/Next or swipe).
 
-**Menu** (home, and where waking from rest lands). Big tiles, six to a page. A
-tile is a control that shows its own state, or a door to another page.
+**Menu** (home, and where waking from rest lands). Big tiles, six to a page,
+three across. A tile is a control that shows its own state, or a door to another
+page.
 
 | Tile | Tap | Hold |
 | ---- | --- | ---- |
@@ -111,10 +142,12 @@ tile is a control that shows its own state, or a door to another page.
 | Rest / Sleep (page 2) | go to that power stage | |
 | Controls | the full controls: AC setpoint and sync, weather, light, PC, RGB colour | |
 | Devices | the device list | |
-| Battery, Settings (page 1), Update (page 2) | the matching settings page | |
+| Battery, Settings (page 1) | the matching settings page | |
+| Update (page 2) | open update mode; tap again to close it | the Update settings page |
 
-An unbound or silent tile is dimmed and says so; tapping an unbound one opens
-Devices, where it is bound.
+An unbound tile is dimmed and says so; tapping it opens Devices, where it is
+bound. A bound tile whose device is offline or has sent nothing yet is greyed
+out and ignores taps. The Bed tile, when lit, takes the light's own colour.
 
 **Settings** pages, each one subject: Display (brightness, the two timeouts, Rest
 now / Sleep now), Power (battery and the three stages), Network, Update (firmware
@@ -234,7 +267,8 @@ over the console and can republish either encoding.
 
 [include/NightMareHardware.h](include/NightMareHardware.h) is what makes
 `hardware.board` read `sunton-esp32-3248s035c:v1` and the topology lists all
-nineteen pins — the board's eighteen and the battery divider on GPIO 35 —
+twenty-one pins — the board's eighteen, the battery divider on GPIO 35 and the
+charger's two status pins on GPIO 22 and 21 —
 instead of `unspecified` / `none`. Connections reference compact
 device and bus indexes and carry signal type, direction, pull, and active-low
 state. Pin-specific operating details remain in the source comments rather
@@ -736,18 +770,23 @@ explicitly marked historical. MQTT/TLS tuning is no longer active.
     the same file.
   - Tearing or garbage at speed → lower `ST7796_SPI_FREQ` in
     `lib/boardstuff/boardstuff.h` from 40MHz.
-  - Image upside down → in `platformio.ini`, swap `-D TFT_ORIENTATION_PORTRAIT`
-    for `-D TFT_ORIENTATION_PORTRAIT_INV` (rotation 0 ↔ 2, same axis, 180°
+  - Image upside down → in `platformio.ini`, swap `-D TFT_ORIENTATION_LANDSCAPE_INV`
+    for `-D TFT_ORIENTATION_LANDSCAPE` (rotation 3 ↔ 1, same axis, 180°
     apart). Which one is right depends only on which way up the enclosure
     holds the board. Touch is derived from the same rotation, so it follows
     automatically — there is no second place to edit.
   - Image right but touch wrong → the two have genuinely drifted, and the
-    rotation-0/2 branches of `gt911_read_touches()` in
-    [lib/boardstuff/boardstuff.cpp](lib/boardstuff/boardstuff.cpp) are where to
+    matching branch of `gt911_read_touches()` in
+    [lib/boardstuff/boardstuff.cpp](lib/boardstuff/boardstuff.cpp) is where to
     look. Portrait rotation 2 was verified on hardware; rotation 0 is the
-    controller's native frame, passed through untouched.
-  - The layout is portrait-only. The landscape macros still rotate the panel
-    and its touch correctly, but the screens are no longer laid out for 480×320.
+    controller's native frame, passed through untouched. In this enclosure,
+    landscape is rotation 3 (`TFT_ORIENTATION_LANDSCAPE_INV`); rotation 1 is
+    upside down.
+  - The screens lay out for either axis: `UI_LANDSCAPE` in
+    [src/UI/Theme.h](src/UI/Theme.h) picks side-by-side cards, three-across menu
+    tiles and a two-column device list for 480×320, and the old stacked layout
+    for 320×480. The render buffer is sized in bytes, not lines, so both cost
+    the same heap (`LVGL_BUFFER_LINES`).
   - Anything laying out pixels must use `SCREEN_WIDTH`/`SCREEN_HEIGHT`, never
     `TFT_WIDTH`/`TFT_HEIGHT`: those stay the panel's native portrait size and
     are what the touch transform is expressed in.

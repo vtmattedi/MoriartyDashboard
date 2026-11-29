@@ -173,7 +173,7 @@ namespace
         if (Mqttp_truncated())
         {
             text += "\n#ffc64b ...truncated at ";
-            text += MQTTP_RESPONSE_MAX;
+            text += std::to_string(MQTTP_RESPONSE_MAX); // `+= int` would append one char
             text += " bytes#";
         }
         if (!text.length())
@@ -290,8 +290,6 @@ namespace
         return Theme_label(parent, text, &lv_font_montserrat_14, UI_COL_TEXT_FAINT);
     }
 
-    /// Width inside a card, after its padding.
-    const lv_coord_t CardInner = UI_CARD_INNER;
 }
 
 lv_obj_t *ScreenDevice_create(lv_obj_t *parent)
@@ -330,7 +328,25 @@ lv_obj_t *ScreenDevice_create(lv_obj_t *parent)
     const lv_coord_t actionsHeight = 22 + sectionHeight + hintHeight +
                                      (2 * actionButtonHeight) + (3 * actionsRowGap);
 
-    lv_obj_t *left = Theme_card(page, UI_CARD_W, actionsHeight);
+    // Portrait stacks actions, questions and answer down the page. Landscape
+    // has no height for that: actions and questions go in a left column, the
+    // answer takes the right one at full height.
+    const lv_coord_t leftW = UI_LANDSCAPE ? 260 : UI_CARD_W;
+    const lv_coord_t answerW = UI_LANDSCAPE ? (UI_CARD_W - UI_GUTTER - leftW) : UI_CARD_W;
+    const lv_coord_t CardInner = leftW - 22;
+    lv_obj_t *leftColumn = page;
+    lv_obj_t *rightColumn = page;
+    if (UI_LANDSCAPE)
+    {
+        lv_obj_t *body = Theme_row(page, UI_CARD_W, UI_PAGE_H - headerHeight - UI_GUTTER);
+        lv_obj_set_flex_align(body, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+        lv_obj_set_style_pad_column(body, UI_GUTTER, LV_PART_MAIN);
+        leftColumn = Theme_column(body, leftW, LV_SIZE_CONTENT);
+        lv_obj_set_flex_align(leftColumn, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+        rightColumn = body;
+    }
+
+    lv_obj_t *left = Theme_card(leftColumn, leftW, actionsHeight);
     lv_obj_set_style_pad_row(left, actionsRowGap, LV_PART_MAIN);
 
     lv_obj_t *section = sectionLabel(left, "Bind this panel's controls to");
@@ -364,16 +380,17 @@ lv_obj_t *ScreenDevice_create(lv_obj_t *parent)
 
     // The questions sit outside the answer card, because the card scrolls.
     const lv_coord_t queryHeight = 38;
-    lv_obj_t *queries = Theme_row(page, UI_CARD_W, queryHeight);
+    lv_obj_t *queries = Theme_row(leftColumn, leftW, queryHeight);
     for (int i = 0; i < QueryCount; ++i)
     {
-        queryButtons[i] = Theme_button(queries, Queries[i].label, (UI_CARD_W - 12) / 3, queryHeight);
+        queryButtons[i] = Theme_button(queries, Queries[i].label, (leftW - 12) / 3, queryHeight);
         lv_obj_add_event_cb(queryButtons[i], onQuery, LV_EVENT_CLICKED, (void *)(intptr_t)i);
     }
 
-    const lv_coord_t answerHeight = UI_PAGE_H - headerHeight - actionsHeight - queryHeight -
-                                    (3 * UI_GUTTER);
-    lv_obj_t *answer = Theme_card(page, UI_CARD_W, answerHeight);
+    const lv_coord_t answerHeight = UI_LANDSCAPE
+                                        ? UI_PAGE_H - headerHeight - UI_GUTTER
+                                        : UI_PAGE_H - headerHeight - actionsHeight - queryHeight - (3 * UI_GUTTER);
+    lv_obj_t *answer = Theme_card(rightColumn, answerW, answerHeight);
     Theme_scrollVertical(answer, true);
 
     resultTitle = Theme_label(answer, "", &lv_font_montserrat_14, UI_COL_ACCENT);
@@ -381,7 +398,7 @@ lv_obj_t *ScreenDevice_create(lv_obj_t *parent)
     resultBody = Theme_label(answer, "", &lv_font_montserrat_14, UI_COL_TEXT);
     lv_label_set_long_mode(resultBody, LV_LABEL_LONG_WRAP);
     lv_label_set_recolor(resultBody, true);
-    lv_obj_set_width(resultBody, CardInner);
+    lv_obj_set_width(resultBody, answerW - 22);
 
     return page;
 }

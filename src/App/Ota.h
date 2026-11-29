@@ -74,6 +74,10 @@ uint8_t Ota_percent();
 /// doing, or why the last attempt failed.
 std::string Ota_message();
 
+/// @brief Why the last attempt failed or was refused, or nullptr. Short enough
+/// for a menu tile; Ota_message() has the sentence around it.
+const char *Ota_lastReason();
+
 /// @brief Changes whenever the state or the percentage does, so the screens
 /// can redraw without polling the text.
 uint32_t Ota_revision();

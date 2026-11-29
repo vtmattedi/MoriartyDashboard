@@ -32,6 +32,10 @@
 //   bottom-left   a resource of your choosing (pick it on the Resources screen)
 //   bottom-right  what is switched on, and the battery
 //
+// While the charger has power the big clock gives way to a charge ring: the
+// battery level as an arc, with a bolt, the percentage and "Charging" or
+// "Charged" inside it. The time moves into the line under it, with the date.
+//
 // Any touch is swallowed by the manager to wake the panel, so nothing here is
 // interactive.
 
@@ -48,6 +52,16 @@ namespace
     lv_obj_t *clockColumn = nullptr;
     lv_obj_t *dateLabel = nullptr;
 
+    // The charge ring, shown in place of the clock while on the charger.
+    const lv_coord_t RingSize = 170;
+    lv_obj_t *chargeView = nullptr;
+    lv_obj_t *chargeArc = nullptr;
+    lv_obj_t *chargeIcon = nullptr;
+    lv_obj_t *chargePercent = nullptr;
+    lv_obj_t *chargeText = nullptr;
+    int shownChargeState = -1;
+    int shownChargePercent = -1;
+
     lv_obj_t *cornerWarnings = nullptr;
     lv_obj_t *cornerTemps = nullptr;
     lv_obj_t *cornerSensor = nullptr;
@@ -60,7 +74,7 @@ namespace
     int shownMinute = -1;
 
     // Two corners side by side have to fit across the screen with a gap between.
-    const lv_coord_t CornerWidth = 144;
+    const lv_coord_t CornerWidth = UI_LANDSCAPE ? 200 : 144;
     const lv_coord_t CornerInset = 12;
 
     const char *const WeekdayNames[] = {"Sunday", "Monday", "Tuesday", "Wednesday",
@@ -123,6 +137,47 @@ namespace
         localtime_r(&epoch, &parts);
         return parts;
     }
+
+    /// The ring's arc, centre and colour, touched only when the state or the
+    /// percentage has changed.
+    void refreshChargeRing()
+    {
+        const ChargeState state = Battery_chargeState();
+        // "Charged" means the charger has finished, so it reads full whatever
+        // the voltage estimate says a few minutes after the current stops.
+        const int percent = !Battery_present()               ? -1
+                            : state == ChargeState::Charged ? 100
+                                                            : (int)Battery_percent();
+        if ((int)state == shownChargeState && percent == shownChargePercent)
+        {
+            return;
+        }
+        shownChargeState = (int)state;
+        shownChargePercent = percent;
+
+        const lv_color_t colour = state == ChargeState::Fault ? UI_COL_WARN : UI_COL_OK;
+        lv_obj_set_style_arc_color(chargeArc, colour, LV_PART_INDICATOR);
+        lv_obj_set_style_text_color(chargeIcon, colour, LV_PART_MAIN);
+        lv_arc_set_value(chargeArc, percent < 0 ? 0 : percent);
+
+        Theme_setText(chargeIcon, state == ChargeState::Fault     ? LV_SYMBOL_WARNING
+                                  : state == ChargeState::Charged ? LV_SYMBOL_OK
+                                                                  : LV_SYMBOL_CHARGE);
+        char text[8];
+        if (percent < 0)
+        {
+            snprintf(text, sizeof(text), "--");
+        }
+        else
+        {
+            snprintf(text, sizeof(text), "%d%%", percent);
+        }
+        Theme_setText(chargePercent, text);
+        Theme_setText(chargeText, !Battery_present()               ? "No cell"
+                                  : state == ChargeState::Fault   ? "Charger fault"
+                                  : state == ChargeState::Charged ? "Charged"
+                                                                  : "Charging");
+    }
 }
 
 lv_obj_t *ScreenRest_create(lv_obj_t *parent)
@@ -142,22 +197,59 @@ lv_obj_t *ScreenRest_create(lv_obj_t *parent)
     lv_obj_center(logo);
     lv_obj_set_style_img_opa(logo, LV_OPA_20, LV_PART_MAIN);
 
-    // Hours over minutes, two labels in a column. There is no colon and so
-    // nothing blinks: stacked, the two numbers need no separator, and a screen
-    // that stays up for hours on a battery is better off not redrawing anything
-    // once a second. The minutes are dimmer, which is what tells the two apart
-    // at a glance.
+    // Hours and minutes, two labels: side by side in landscape, hours over
+    // minutes in portrait. There is no colon and so nothing blinks: the two
+    // numbers need no separator, and a screen that stays up for hours on a
+    // battery is better off not redrawing anything once a second. The minutes
+    // are dimmer, which is what tells the two apart at a glance.
     clockColumn = lv_obj_create(overlay);
     Theme_plainContainer(clockColumn);
     lv_obj_clear_flag(clockColumn, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_size(clockColumn, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(clockColumn, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_flow(clockColumn, UI_LANDSCAPE ? LV_FLEX_FLOW_ROW : LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(clockColumn, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_row(clockColumn, 14, LV_PART_MAIN);
+    lv_obj_set_style_pad_column(clockColumn, 28, LV_PART_MAIN);
     lv_obj_align(clockColumn, LV_ALIGN_CENTER, 0, -14);
 
     hoursLabel = Theme_label(clockColumn, "--", &font_clock_120, UI_COL_TEXT);
     minutesLabel = Theme_label(clockColumn, "--", &font_clock_120, UI_COL_TEXT_DIM);
+
+    // The charge ring: a fixed-size square holding the arc and, centred on it,
+    // a column of bolt, percentage and state. Hidden until the charger has power.
+    chargeView = lv_obj_create(overlay);
+    Theme_plainContainer(chargeView);
+    lv_obj_clear_flag(chargeView, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(chargeView, RingSize, RingSize);
+    lv_obj_align(chargeView, LV_ALIGN_CENTER, 0, -14);
+    lv_obj_add_flag(chargeView, LV_OBJ_FLAG_HIDDEN);
+
+    chargeArc = lv_arc_create(chargeView);
+    lv_obj_set_size(chargeArc, RingSize, RingSize);
+    lv_obj_center(chargeArc);
+    lv_obj_remove_style(chargeArc, nullptr, LV_PART_KNOB);
+    lv_obj_clear_flag(chargeArc, LV_OBJ_FLAG_CLICKABLE);
+    lv_arc_set_rotation(chargeArc, 270); // start at the top
+    lv_arc_set_bg_angles(chargeArc, 0, 360);
+    lv_arc_set_range(chargeArc, 0, 100);
+    lv_obj_set_style_arc_width(chargeArc, 12, LV_PART_MAIN);
+    lv_obj_set_style_arc_width(chargeArc, 12, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_color(chargeArc, UI_COL_SURFACE_ALT, LV_PART_MAIN);
+    lv_obj_set_style_arc_color(chargeArc, UI_COL_OK, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_rounded(chargeArc, true, LV_PART_INDICATOR);
+
+    lv_obj_t *chargeColumn = lv_obj_create(chargeView);
+    Theme_plainContainer(chargeColumn);
+    lv_obj_clear_flag(chargeColumn, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(chargeColumn, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(chargeColumn, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(chargeColumn, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(chargeColumn, 2, LV_PART_MAIN);
+    lv_obj_center(chargeColumn);
+
+    chargeIcon = Theme_label(chargeColumn, LV_SYMBOL_CHARGE, &lv_font_montserrat_28, UI_COL_OK);
+    chargePercent = Theme_label(chargeColumn, "--", &lv_font_montserrat_48, UI_COL_TEXT);
+    chargeText = Theme_label(chargeColumn, "", &lv_font_montserrat_16, UI_COL_TEXT_DIM);
 
     dateLabel = Theme_label(overlay, "", &lv_font_montserrat_16, UI_COL_TEXT_DIM);
     lv_obj_align_to(dateLabel, clockColumn, LV_ALIGN_OUT_BOTTOM_MID, 0, 14);
@@ -172,6 +264,27 @@ lv_obj_t *ScreenRest_create(lv_obj_t *parent)
 
 void ScreenRest_refresh()
 {
+    // The ring while the charger has power, the clock otherwise.
+    const bool onCharger = Battery_externalPower();
+    if (onCharger == lv_obj_has_flag(chargeView, LV_OBJ_FLAG_HIDDEN))
+    {
+        if (onCharger)
+        {
+            lv_obj_add_flag(clockColumn, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_clear_flag(chargeView, LV_OBJ_FLAG_HIDDEN);
+        }
+        else
+        {
+            lv_obj_add_flag(chargeView, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_clear_flag(clockColumn, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+    if (onCharger)
+    {
+        refreshChargeRing();
+    }
+    lv_obj_t *dateAnchor = onCharger ? chargeView : clockColumn;
+
     if (!NightMare::Time::valid())
     {
         Theme_setText(hoursLabel, "--");
@@ -198,15 +311,25 @@ void ScreenRest_refresh()
             lv_label_set_text(minutesLabel, digits);
         }
 
-        char date[48];
-        snprintf(date, sizeof(date), "%s, %d %s",
-                 WeekdayNames[parts.tm_wday], parts.tm_mday, MonthNames[parts.tm_mon]);
+        // Under the ring, the time goes on the date line, since the big clock
+        // is not showing.
+        char date[64];
+        if (onCharger)
+        {
+            snprintf(date, sizeof(date), "%02d:%02d   %s, %d %s", parts.tm_hour, parts.tm_min,
+                     WeekdayNames[parts.tm_wday], parts.tm_mday, MonthNames[parts.tm_mon]);
+        }
+        else
+        {
+            snprintf(date, sizeof(date), "%s, %d %s",
+                     WeekdayNames[parts.tm_wday], parts.tm_mday, MonthNames[parts.tm_mon]);
+        }
         Theme_setText(dateLabel, date);
     }
 
-    // The date is centred under the clock, and its own width changes with the
-    // day's name, so it is placed again whenever its text is.
-    lv_obj_align_to(dateLabel, clockColumn, LV_ALIGN_OUT_BOTTOM_MID, 0, 14);
+    // The date is centred under the clock (or the ring), and its own width
+    // changes with the day's name, so it is placed again whenever its text is.
+    lv_obj_align_to(dateLabel, dateAnchor, LV_ALIGN_OUT_BOTTOM_MID, 0, 14);
 
     char buffer[160];
     size_t used = 0;
@@ -281,8 +404,17 @@ void ScreenRest_refresh()
     // handheld panel is always asked.
     if (Battery_present())
     {
-        appendf(buffer, sizeof(buffer), used, "%s#8a97a8 " LV_SYMBOL_BATTERY_3 " %u%%#",
-                used ? "\n" : "", (unsigned)Battery_percent());
+        // A bolt, in green, while it is on the charger.
+        if (Battery_externalPower())
+        {
+            appendf(buffer, sizeof(buffer), used, "%s#37c978 " LV_SYMBOL_CHARGE " %u%%#",
+                    used ? "\n" : "", (unsigned)Battery_percent());
+        }
+        else
+        {
+            appendf(buffer, sizeof(buffer), used, "%s#8a97a8 " LV_SYMBOL_BATTERY_3 " %u%%#",
+                    used ? "\n" : "", (unsigned)Battery_percent());
+        }
     }
     Theme_setText(cornerState, buffer);
 }

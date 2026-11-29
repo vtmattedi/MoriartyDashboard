@@ -114,10 +114,17 @@ namespace
 
         // The chip's factory calibration. Without it the raw count is off by
         // tens of millivolts and not linear near either rail.
+        //
+        // default_vref is what the ESP32 falls back to when its eFuse holds no
+        // calibration: the nominal 1100 mV reference, as Arduino's
+        // analogReadMilliVolts() uses. With it the scheme is created on any
+        // chip, so the straight-line fallback below is only for a failure
+        // that should not happen.
         adc_cali_line_fitting_config_t calibration = {};
         calibration.unit_id = ADC_UNIT_1;
         calibration.atten = ADC_ATTEN_DB_12;
         calibration.bitwidth = ADC_BITWIDTH_12;
+        calibration.default_vref = 1100;
         if (adc_cali_create_scheme_line_fitting(&calibration, &adcCalibration) != ESP_OK)
         {
             adcCalibration = nullptr;
@@ -504,6 +511,14 @@ void board_init()
     gpio_set_level((gpio_num_t)LED_PIN_G, 1);
     gpio_set_level((gpio_num_t)LED_PIN_B, 1);
 
+    // The charger's open-drain status outputs: inputs with pull-ups, so an
+    // unasserted (high-impedance) pin reads high.
+    gpio_config_t charger = {};
+    charger.pin_bit_mask = (1ULL << CHG_STAT1_PIN) | (1ULL << CHG_STAT2_PIN);
+    charger.mode = GPIO_MODE_INPUT;
+    charger.pull_up_en = GPIO_PULLUP_ENABLE;
+    gpio_config(&charger);
+
     adcBegin();
     touchBegin();
 }
@@ -518,6 +533,12 @@ uint16_t read_light_sensor()
     int raw = 0;
     adc_oneshot_read(adcUnit, LightChannel, &raw);
     return (uint16_t)raw;
+}
+
+void read_charger_status(bool &stat1, bool &stat2)
+{
+    stat1 = gpio_get_level((gpio_num_t)CHG_STAT1_PIN) == 0;
+    stat2 = gpio_get_level((gpio_num_t)CHG_STAT2_PIN) == 0;
 }
 
 uint16_t read_battery_mv()

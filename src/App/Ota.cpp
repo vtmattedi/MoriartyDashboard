@@ -402,7 +402,8 @@ namespace
             reject(fd, "the request has no sha256");
             return false;
         }
-        if (Battery_present() && Battery_percent() < OTA_MIN_BATTERY_PERCENT)
+        // On the charger the cell is not what keeps the panel up, however low.
+        if (Battery_present() && !Battery_externalPower() && Battery_percent() < OTA_MIN_BATTERY_PERCENT)
         {
             reject(fd, "battery too low to update safely");
             return false;
@@ -708,12 +709,17 @@ void Ota_begin()
 
 bool Ota_start(std::string *why)
 {
+    // Recorded as well as returned, so a tap on the menu tile or the Settings
+    // button, which pass no `why`, still shows the reason. Every reason is a
+    // string literal, as gReason requires.
     const auto refuse = [&](const char *reason)
     {
         if (why)
         {
             *why = reason;
         }
+        gReason.store(reason);
+        gRevision.fetch_add(1);
         return false;
     };
 
@@ -771,6 +777,11 @@ uint8_t Ota_percent()
 uint32_t Ota_revision()
 {
     return gRevision.load();
+}
+
+const char *Ota_lastReason()
+{
+    return gReason.load();
 }
 
 std::string Ota_message()

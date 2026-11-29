@@ -253,25 +253,30 @@ lv_obj_t *ScreenResource_create(lv_obj_t *parent)
     Pager_create(pager, parent, 2);
 
     // --- Page 1, "Value": what it reads, big, and where it comes from.
+    // Portrait stacks the reading over its details; landscape sets them side
+    // by side, each the full height of the page.
     lv_obj_t *valuePage = pager.page[0];
-    lv_obj_set_flex_flow(valuePage, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_flow(valuePage, UI_LANDSCAPE ? LV_FLEX_FLOW_ROW : LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(valuePage, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_all(valuePage, UI_GUTTER, LV_PART_MAIN);
     lv_obj_set_style_pad_row(valuePage, UI_GUTTER, LV_PART_MAIN);
+    lv_obj_set_style_pad_column(valuePage, UI_GUTTER, LV_PART_MAIN);
 
-    const lv_coord_t heroHeight = 150;
-    lv_obj_t *hero = Theme_card(valuePage, UI_CARD_W, heroHeight);
+    const lv_coord_t valueW = UI_LANDSCAPE ? UI_HALF_W : UI_CARD_W;
+    const lv_coord_t valueInner = valueW - 22;
+    const lv_coord_t heroHeight = UI_LANDSCAPE ? UI_PAGE_H_PAGER - 2 * UI_GUTTER : 150;
+    lv_obj_t *hero = Theme_card(valuePage, valueW, heroHeight);
     lv_obj_set_flex_align(hero, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_row(hero, 4, LV_PART_MAIN);
 
     titleLabel = Theme_label(hero, "", &lv_font_montserrat_16, UI_COL_TEXT);
     lv_label_set_long_mode(titleLabel, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(titleLabel, CardInner);
+    lv_obj_set_width(titleLabel, valueInner);
     lv_obj_set_style_text_align(titleLabel, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
 
     valueLabel = Theme_label(hero, "--", &lv_font_montserrat_48, UI_COL_ACCENT);
     lv_label_set_long_mode(valueLabel, LV_LABEL_LONG_DOT);
-    lv_obj_set_size(valueLabel, CardInner, 56);
+    lv_obj_set_size(valueLabel, valueInner, 56);
     lv_obj_set_style_text_align(valueLabel, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
 
     statusChip = Theme_chip(hero);
@@ -279,13 +284,13 @@ lv_obj_t *ScreenResource_create(lv_obj_t *parent)
     // Where it comes from, and (for a document) its fields. The one place a
     // scroll is allowed: a document's length is not ours to choose, and only
     // this card's area redraws as it moves.
-    const lv_coord_t detailHeight = UI_PAGE_H_PAGER - heroHeight - (3 * UI_GUTTER);
-    lv_obj_t *detail = Theme_card(valuePage, UI_CARD_W, detailHeight);
+    const lv_coord_t detailHeight = UI_LANDSCAPE ? heroHeight : UI_PAGE_H_PAGER - heroHeight - (3 * UI_GUTTER);
+    lv_obj_t *detail = Theme_card(valuePage, valueW, detailHeight);
     Theme_scrollVertical(detail, true);
     detailBody = Theme_label(detail, "", &lv_font_montserrat_14, UI_COL_TEXT_DIM);
     lv_label_set_long_mode(detailBody, LV_LABEL_LONG_WRAP);
     lv_label_set_recolor(detailBody, true);
-    lv_obj_set_width(detailBody, CardInner);
+    lv_obj_set_width(detailBody, valueInner);
     lv_obj_set_style_text_line_space(detailBody, 3, LV_PART_MAIN);
 
     // --- Page 2, "Use as": big buttons, two across, lit when this resource
@@ -301,11 +306,19 @@ lv_obj_t *ScreenResource_create(lv_obj_t *parent)
     lv_obj_set_style_pad_row(jobs, 8, LV_PART_MAIN);
     Theme_cardHeader(jobs, LV_SYMBOL_SETTINGS "  Use this as");
 
+    // Landscape is too short for "Stop using this" on a row of its own, so it
+    // joins the first row as a third button.
     const lv_coord_t half = (CardInner - 8) / 2;
-    const lv_coord_t big = 64;
+    const lv_coord_t firstRowW = UI_LANDSCAPE ? (CardInner - 16) / 3 : half;
+    const lv_coord_t big = UI_LANDSCAPE ? 56 : 64;
     lv_obj_t *row1 = Theme_row(jobs, CardInner, big);
-    lightButton = jobButton(row1, LV_SYMBOL_CHARGE "\nLight switch", JOB_LIGHT, half, big);
-    restButton = jobButton(row1, LV_SYMBOL_EYE_CLOSE "\nResting screen", JOB_REST, half, big);
+    lightButton = jobButton(row1, LV_SYMBOL_CHARGE "\nLight switch", JOB_LIGHT, firstRowW, big);
+    restButton = jobButton(row1, LV_SYMBOL_EYE_CLOSE "\nResting screen", JOB_REST, firstRowW, big);
+    if (UI_LANDSCAPE)
+    {
+        clearButton = jobButton(row1, LV_SYMBOL_CLOSE "\nStop using this", JOB_CLEAR, firstRowW, big);
+        lv_obj_set_style_text_color(clearButton, UI_COL_DANGER, LV_PART_MAIN);
+    }
 
     // Polarity is part of the door choice, not a separate setting: a reed
     // switch reports 1 for open or for closed purely depending on its wiring,
@@ -315,8 +328,11 @@ lv_obj_t *ScreenResource_create(lv_obj_t *parent)
     doorOpenButton = jobButton(row2, LV_SYMBOL_OK "\nOpen", JOB_DOOR_ONE_OPEN, half, big);
     doorClosedButton = jobButton(row2, LV_SYMBOL_CLOSE "\nClosed", JOB_DOOR_ONE_CLOSED, half, big);
 
-    clearButton = jobButton(jobs, "Stop using this", JOB_CLEAR, CardInner, 48);
-    lv_obj_set_style_text_color(clearButton, UI_COL_DANGER, LV_PART_MAIN);
+    if (!UI_LANDSCAPE)
+    {
+        clearButton = jobButton(jobs, "Stop using this", JOB_CLEAR, CardInner, 48);
+        lv_obj_set_style_text_color(clearButton, UI_COL_DANGER, LV_PART_MAIN);
+    }
 
     lv_obj_t *hint = Theme_label(jobs, "The AC, the PC link and the RGB light are set on the device's page.",
                                  &lv_font_montserrat_14, UI_COL_TEXT_FAINT);

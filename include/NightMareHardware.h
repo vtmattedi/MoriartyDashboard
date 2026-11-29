@@ -16,11 +16,12 @@ namespace NMHardware
  * physically mounted on that PCB, so all connections below are internal to
  * the same assembly.
  *
- * The one exception in fact, though not in this description, is the battery
- * divider: two 1M resistors added with the enclosure, from the cell to GPIO35
- * on the board's P3 header. It is listed among the board's devices rather than
- * as a second assembly behind a connector, because that is all it is -- one
- * net onto one pin -- and modelling the header for it would say less, not more.
+ * The exceptions in fact, though not in this description, are what the
+ * enclosure added on the board's P3 header: the battery divider (two 1M
+ * resistors from the cell to GPIO35) and the MCP73871 charger's two status
+ * pins (GPIO22, GPIO21). They are listed among the board's devices rather than
+ * as a second assembly behind a connector, because that is all they are -- a
+ * few nets onto a few pins -- and modelling the header would say less, not more.
  *
  * Pin numbers here are copied from lib/boardstuff/boardstuff.h, not included
  * from it; the two change together.
@@ -69,6 +70,10 @@ inline Profile projectProfile()
 
         // Battery divider
         {"GPIO35"},
+
+        // MCP73871 charger status
+        {"GPIO22"},
+        {"GPIO21"},
     };
 
     /*
@@ -155,6 +160,20 @@ inline Profile projectProfile()
 
     /*
      * =====================================================================
+     * MCP73871 charger board (added with the enclosure)
+     *
+     * Only its two status outputs reach the ESP32: STAT1 (labelled C) and
+     * STAT2 (labelled D), open-drain, active low.
+     * =====================================================================
+     */
+
+    static const Terminal chargerTerminals[] = {
+        {"STAT1"},
+        {"STAT2"},
+    };
+
+    /*
+     * =====================================================================
      * Devices physically contained by the ESP32-3248S035C PCB
      * =====================================================================
      */
@@ -230,6 +249,15 @@ inline Profile projectProfile()
             "Battery voltage divider",
             "sensor",
             "1M/1M divider",
+        },
+
+        {
+            "charger",
+            chargerTerminals,
+            sizeof(chargerTerminals) / sizeof(chargerTerminals[0]),
+            "Battery charger",
+            "power",
+            "MCP73871",
         },
     };
 
@@ -405,6 +433,25 @@ inline Profile projectProfile()
         {
             {"", EndpointKind::DeviceTerminal, "mcu", "GPIO35"},
             {"", EndpointKind::DeviceTerminal, "battery_sense", "OUT"},
+        },
+
+        /*
+         * ---------------------------------------------------------------
+         * ESP32 -> MCP73871 charger status
+         *
+         * GPIO22 -> STAT1 (C, charging)
+         * GPIO21 -> STAT2 (D, done)
+         * ---------------------------------------------------------------
+         */
+
+        {
+            {"", EndpointKind::DeviceTerminal, "mcu", "GPIO22"},
+            {"", EndpointKind::DeviceTerminal, "charger", "STAT1"},
+        },
+
+        {
+            {"", EndpointKind::DeviceTerminal, "mcu", "GPIO21"},
+            {"", EndpointKind::DeviceTerminal, "charger", "STAT2"},
         },
     };
 

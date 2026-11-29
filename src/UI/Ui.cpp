@@ -31,6 +31,11 @@ namespace
 
     // When rest began, so waking can mean "a touch arrived after resting".
     uint32_t restEnteredMs = 0;
+    // Where the rest-to-sleep countdown starts: entering rest, or the last
+    // moment the charger had power, whichever is later. So pulling the plug
+    // after an hour of resting on the charger gives the full timeout again
+    // rather than dropping straight into sleep.
+    uint32_t sleepClockFromMs = 0;
     // Touches this soon after resting do not count as a wake. Covers the tail
     // of the very press that asked to rest (Rest now) -- a controller can
     // report a reading or two as the finger lifts.
@@ -122,6 +127,7 @@ namespace
         }
         resting = true;
         restEnteredMs = millisNow();
+        sleepClockFromMs = restEnteredMs;
         // The page stays current under the overlay, but nobody can see it, and
         // the panel may rest for hours. Its rows are rebuilt on wake.
         // Whatever page it was on, it wakes on the first page of the menu.
@@ -464,12 +470,21 @@ void Ui_tick()
     // Not while update mode is open: sleep takes the radio down, and a firmware
     // push is exactly the time it must stay up. The panel keeps resting (the
     // screen stays dim) until update mode closes, and sleeps then.
+    //
+    // Nor by itself while the charger has power: on the charger the resting
+    // screen is the charge ring, and it stays up for as long as the plug is in.
+    // Sleep now (the tile, the Display page, `SLEEP`) still works.
+    if (Battery_externalPower())
+    {
+        sleepClockFromMs = nowMs;
+    }
     if (Ota_active())
     {
         sleepRequested = false;
     }
     else if (sleepRequested ||
-             (resting && sleepAfterMs > 0 && (nowMs - restEnteredMs) >= sleepAfterMs))
+             (resting && sleepAfterMs > 0 && !Battery_externalPower() &&
+              (nowMs - sleepClockFromMs) >= sleepAfterMs))
     {
         sleepUntilTouch();
         return;
