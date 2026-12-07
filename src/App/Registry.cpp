@@ -97,6 +97,7 @@ namespace
         printf("[reg] +device   %s (%d/%d)\n", name.c_str(), deviceCount,
                       REGISTRY_MAX_DEVICES);
         devices[slot].name = name;
+        devices[slot].label = "";
         devices[slot].hardware = "";
         devices[slot].online = true;
         devices[slot].lastSeen = stamp();
@@ -148,6 +149,27 @@ void Registry_noteStatus(const std::string &device, const std::string &payload)
         revision++;
     }
 
+    // The friendly name: "label" when the device has one, else "name". An unnamed device reports
+    // its address as its name, which is no label at all.
+    std::string label;
+    if (doc["label"].is<const char *>())
+    {
+        label = doc["label"].as<std::string>();
+    }
+    if (label.empty() && doc["name"].is<const char *>())
+    {
+        label = doc["name"].as<std::string>();
+    }
+    if (label == device)
+    {
+        label.clear();
+    }
+    if (entry->label != label)
+    {
+        entry->label = label;
+        revision++;
+    }
+
     JsonVariantConst hardware = doc["hardware"];
     if (hardware.is<const char *>())
     {
@@ -160,6 +182,17 @@ void Registry_noteStatus(const std::string &device, const std::string &payload)
     }
 
     entry->lastSeen = stamp();
+}
+
+const std::string &Registry_title(const DeviceEntry &entry)
+{
+    return entry.label.empty() ? entry.name : entry.label;
+}
+
+std::string Registry_titleOf(const std::string &device)
+{
+    const DeviceEntry *entry = findDevice(device);
+    return entry ? Registry_title(*entry) : device;
 }
 
 void Registry_noteSeen(const std::string &device)

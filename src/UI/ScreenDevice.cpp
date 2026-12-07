@@ -433,7 +433,7 @@ void ScreenDevice_open(const std::string &name)
 
 void ScreenDevice_refresh()
 {
-    lv_label_set_text(titleLabel, deviceName.c_str());
+    lv_label_set_text(titleLabel, Registry_titleOf(deviceName).c_str());
 
     const DeviceEntry *entry = Registry_findDevice(deviceName);
     const bool online = entry && entry->online;

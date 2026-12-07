@@ -30,7 +30,12 @@
 
 struct DeviceEntry
 {
+    /// The device's address: what its topics are filed under (`Esp32-nm-1b44d7a3`). Everything
+    /// that looks a device up (roles, resources, console) uses this, never the label.
     std::string name;
+    /// The friendly name the device reports in its status document ("name" or "label"), or empty
+    /// when it has none (an unnamed device reports its address as its name). Display only.
+    std::string label;
     /// The board behind the name, from the status document's "hardware" field.
     /// Empty until a status has been heard.
     std::string hardware;
@@ -51,6 +56,11 @@ struct ResourceEntry
 /// `{"name":...,"hardware":...,"online":true}`. An empty payload is a
 /// tombstone: it takes an existing device offline but never creates one.
 void Registry_noteStatus(const std::string &device, const std::string &payload);
+
+/// @brief What to call a device on screen: its label, or its address when it has none.
+const std::string &Registry_title(const DeviceEntry &entry);
+/// @brief Same, by address, for a device that may not be in the table (then the address itself).
+std::string Registry_titleOf(const std::string &device);
 
 /// @brief Record that a device was heard from, without changing its online flag.
 void Registry_noteSeen(const std::string &device);
