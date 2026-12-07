@@ -410,7 +410,7 @@ void ScreenResource_refresh()
     text += "#8a97a8 updated#  ";
     text += age;
     text += "\n#8a97a8 device#  ";
-    text += sanitize(deviceName);
+    text += sanitize(Registry_titleOf(deviceName));
     text += "  (";
     text += entry ? (entry->online ? "online" : "offline") : "gone";
     text += ")\n#8a97a8 topic#  ";

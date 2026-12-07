@@ -675,7 +675,7 @@ namespace
         else if (live == CARD_OFFLINE)
         {
             used = snprintf(line, sizeof(line), "%s is not answering",
-                            Targets_device(TARGET_SLOT_AC).c_str());
+                            Registry_titleOf(Targets_device(TARGET_SLOT_AC)).c_str());
         }
         else
         {
@@ -794,7 +794,7 @@ namespace
         {
             char detail[96];
             snprintf(detail, sizeof(detail), "%s is not answering",
-                     Targets_device(TARGET_SLOT_LIGHT).c_str());
+                     Registry_titleOf(Targets_device(TARGET_SLOT_LIGHT)).c_str());
             Theme_setText(lightStateLabel, "--");
             Theme_setText(lightDetail, detail);
             return;
@@ -818,7 +818,7 @@ namespace
             char detail[96];
             snprintf(detail, sizeof(detail), "waiting for \"%s\" from %s",
                      Targets_resource(TARGET_SLOT_LIGHT).c_str(),
-                     Targets_device(TARGET_SLOT_LIGHT).c_str());
+                     Registry_titleOf(Targets_device(TARGET_SLOT_LIGHT)).c_str());
             Theme_setText(lightDetail, detail);
             break;
         }
@@ -963,13 +963,13 @@ namespace
         else if (live == CARD_OFFLINE)
         {
             snprintf(detail, sizeof(detail), "%s is not answering",
-                     Targets_device(TARGET_SLOT_PC).c_str());
+                     Registry_titleOf(Targets_device(TARGET_SLOT_PC)).c_str());
             Theme_setText(pcStateLabel, "--");
             Theme_setText(pcDetail, detail);
         }
         else if (link == PC_LINK_UP)
         {
-            snprintf(detail, sizeof(detail), "through %s", Targets_device(TARGET_SLOT_PC).c_str());
+            snprintf(detail, sizeof(detail), "through %s", Registry_titleOf(Targets_device(TARGET_SLOT_PC)).c_str());
             Theme_setText(pcStateLabel, "Linked");
             Theme_setText(pcDetail, detail);
         }
@@ -978,14 +978,14 @@ namespace
             // Off, asleep, or just not running its end of the link: the
             // linking panel cannot tell these apart, so neither can this one.
             snprintf(detail, sizeof(detail), "%s has no PC connected",
-                     Targets_device(TARGET_SLOT_PC).c_str());
+                     Registry_titleOf(Targets_device(TARGET_SLOT_PC)).c_str());
             Theme_setText(pcStateLabel, "No PC");
             Theme_setText(pcDetail, detail);
         }
         else
         {
             snprintf(detail, sizeof(detail), "waiting for \"pc_linked\" from %s",
-                     Targets_device(TARGET_SLOT_PC).c_str());
+                     Registry_titleOf(Targets_device(TARGET_SLOT_PC)).c_str());
             Theme_setText(pcStateLabel, "?");
             Theme_setText(pcDetail, detail);
         }
@@ -1153,7 +1153,7 @@ namespace
             else
             {
                 snprintf(detail, sizeof(detail), "%s is not answering",
-                         Targets_device(TARGET_SLOT_RGB).c_str());
+                         Registry_titleOf(Targets_device(TARGET_SLOT_RGB)).c_str());
             }
             Theme_setText(rgbStatus, detail);
             lv_obj_set_style_text_color(rgbStatus, live == CARD_OFFLINE ? UI_COL_DANGER : UI_COL_TEXT_DIM,

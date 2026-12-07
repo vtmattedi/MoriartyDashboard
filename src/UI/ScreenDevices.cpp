@@ -17,17 +17,18 @@
 // opens the device, where its resources, the role binding, reboot/delete and
 // the info queries live.
 //
-// Seven reusable rows, moved through the registry by swiping or the Prev/Next
+// Six reusable rows, moved through the registry by swiping or the Prev/Next
 // buttons -- not one row per device. The list used to build a row for every
 // device it could and stop when the heap ran short, which looked exactly like
 // devices missing from the network.
 
 namespace
 {
-    // Landscape has the width for two columns of four; portrait stacks seven.
+    // Landscape has the width for two columns of three; portrait stacks five. Three lines
+    // a card (name, address, age), so the card is tall enough for them not to touch.
     constexpr int Columns = UI_LANDSCAPE ? 2 : 1;
-    constexpr int RowsPerPage = UI_LANDSCAPE ? 8 : 7;
-    constexpr lv_coord_t RowH = 56;
+    constexpr int RowsPerPage = UI_LANDSCAPE ? 6 : 5;
+    constexpr lv_coord_t RowH = 72;
     constexpr lv_coord_t RowW = (UI_CARD_W - (Columns - 1) * UI_GUTTER) / Columns;
 
     struct DeviceRow
@@ -36,7 +37,7 @@ namespace
         lv_obj_t *dot;
         lv_obj_t *name;
         lv_obj_t *address; // second line: the address, or "No name set"
-        lv_obj_t *age;     // bottom right: how long ago it was heard
+        lv_obj_t *age;     // third line: how long ago it was heard
         lv_obj_t *badge;   // top right: the role it is bound to
     };
 
@@ -200,23 +201,23 @@ namespace
         lv_obj_set_style_bg_opa(row.dot, LV_OPA_COVER, LV_PART_MAIN);
         lv_obj_align(row.dot, LV_ALIGN_LEFT_MID, 0, 0);
 
-        // Name on top, address underneath; the role chip top right, the age bottom right.
+        // Name on top with the role chip at its right, the address in the middle, the age at the bottom.
         constexpr lv_coord_t TextX = 20;
-        constexpr lv_coord_t RightW = 54;
+        constexpr lv_coord_t ChipW = 74;
         row.name = Theme_label(row.root, "", &lv_font_montserrat_16, UI_COL_TEXT);
         lv_label_set_long_mode(row.name, LV_LABEL_LONG_DOT);
-        lv_obj_set_width(row.name, RowW - TextX - 10 - RightW);
-        lv_obj_align(row.name, LV_ALIGN_TOP_LEFT, TextX, 6);
+        lv_obj_set_width(row.name, RowW - TextX - 10 - ChipW);
+        lv_obj_align(row.name, LV_ALIGN_TOP_LEFT, TextX, 8);
 
         row.address = Theme_label(row.root, "", &lv_font_montserrat_14, UI_COL_TEXT_FAINT);
         lv_label_set_long_mode(row.address, LV_LABEL_LONG_DOT);
-        lv_obj_set_width(row.address, RowW - TextX - 10 - RightW);
-        lv_obj_align(row.address, LV_ALIGN_BOTTOM_LEFT, TextX, -7);
+        lv_obj_set_width(row.address, RowW - TextX - 10);
+        lv_obj_align(row.address, LV_ALIGN_TOP_LEFT, TextX, 30);
 
-        row.age = Theme_label(row.root, "", &lv_font_montserrat_14, UI_COL_TEXT_FAINT);
-        lv_obj_set_width(row.age, RightW);
-        lv_obj_set_style_text_align(row.age, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN);
-        lv_obj_align(row.age, LV_ALIGN_BOTTOM_RIGHT, 0, -7);
+        row.age = Theme_label(row.root, "", &lv_font_montserrat_14, UI_COL_TEXT_DIM);
+        lv_label_set_long_mode(row.age, LV_LABEL_LONG_DOT);
+        lv_obj_set_width(row.age, RowW - TextX - 10);
+        lv_obj_align(row.age, LV_ALIGN_TOP_LEFT, TextX, 47);
 
         row.badge = Theme_chip(row.root);
         lv_obj_align(row.badge, LV_ALIGN_TOP_RIGHT, 0, 6);

@@ -283,7 +283,7 @@ void ScreenSensors_refresh()
         char age[24];
         Ui_formatAge(entry->lastSeen, age, sizeof(age));
         char detail[80];
-        snprintf(detail, sizeof(detail), "%s - %s", entry->device.c_str(), age);
+        snprintf(detail, sizeof(detail), "%s - %s", Registry_titleOf(entry->device).c_str(), age);
         Theme_setText(row.device, detail);
 
         const bool isStruct = Ui_valueIsStruct(entry->value);
