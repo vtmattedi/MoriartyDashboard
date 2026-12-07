@@ -28,6 +28,13 @@
 #define NM_ENABLE_WIFI 1
 #define NM_ENABLE_MQTT 0
 #define NM_NETWORK_ESPNOW 1
+
+// NightMare namespace of this installation (docs/architecture/namespaces.md in the library). It has
+// to be defined here or with -D, not in creds.h: the library reads it in a file that never includes
+// creds.h. `NAMESPACE <id>` overrides it at runtime.
+#ifndef NM_NAMESPACE
+#define NM_NAMESPACE "home"
+#endif
 #define NM_ENABLE_TELEMETRY 1
 #define NM_ENABLE_SCHEDULER 1
 #define NM_ENABLE_JOBS 1
