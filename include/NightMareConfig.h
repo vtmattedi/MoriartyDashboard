@@ -54,9 +54,13 @@
 #define NM_CONSOLE_SERIAL 1
 #define NM_CONSOLE_BUILTINS 1
 
-// OTA remains off for this first ESP-NOW deployment. The dual-slot partition is
-// already in place; enable this only after an on-device memory and upload test.
-#define NM_ENABLE_OTA 0
+// Two update paths. The PC link (App/Ota.cpp, DashLink on TCP 7340) is the application's own and stays
+// the way the panel is flashed from the PC. The library's OTA stream receives signed images over
+// NightMare Network (docs/architecture/ota.md in the library); it uses the same dual-slot partition and
+// needs the key below. ArduinoOTA stays off: the DashLink server already covers that job.
+#define NM_ENABLE_OTA_ARDUINO 0
+#define NM_ENABLE_OTA_STREAM 1
+#define NM_OTA_TRUSTED_KEYS {"nm-2026", "c2e8de16d8f58ef16b3603985dfbaca8e8ec83fb39587889a7d5f86dfa7738f9"},
 // Nothing serves pages from the wall, and both cost heap and a task.
 #define NM_ENABLE_HTTP 0
 #define NM_ENABLE_WEBSOCKET 0
